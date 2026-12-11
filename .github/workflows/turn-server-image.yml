@@ -46,7 +46,10 @@ jobs:
           push: false
 
   publish-image:
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/master') || (github.event_name == 'release' && github.event.action == 'published')
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+       vars.NGE_PUBLISH_SNAPSHOTS == 'true') ||
+      (github.event_name == 'release' && github.event.action == 'published')
     runs-on: ubuntu-latest
     permissions:
       contents: read
