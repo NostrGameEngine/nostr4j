@@ -40,6 +40,10 @@ jobs:
                 echo "Invalid release version: $GITHUB_REF_NAME" >&2
                 exit 1
             fi
+        elif [[ "$GITHUB_EVENT_NAME" == pull_request ]] ||
+             [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/master ]]; then
+            # Validate the same catalog coordinates that a stable release will consume.
+            version=0.0.0
         fi
         printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
 
