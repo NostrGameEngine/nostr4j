@@ -14,8 +14,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  staging_credentials:
+    name: NGE staging credentials
     if: github.repository == 'NostrGameEngine/nostr4j' && github.ref_type == 'tag' && endsWith(github.ref_name, '-RC')
+    runs-on: ubuntu-latest
+    environment: release-candidate
+    permissions: {}
+    outputs:
+      available: ${{ steps.credentials.outputs.available }}
+    steps:
+      - name: Staging credentials configured
+        id: credentials
+        env:
+          AVAILABLE: ${{ secrets.NGE_STAGING_USERNAME != '' && secrets.NGE_STAGING_PASSWORD != '' }}
+        if: env.AVAILABLE == 'true'
+        run: echo 'available=true' >> "$GITHUB_OUTPUT"
+      - name: Explain skipped candidate
+        if: steps.credentials.outputs.available != 'true'
+        run: echo '::notice::Skipping the release candidate because staging credentials are not configured.'
+  publish:
+    needs: staging_credentials
+    if: needs.staging_credentials.outputs.available == 'true' && (github.repository == 'NostrGameEngine/nostr4j' && github.ref_type == 'tag' && endsWith(github.ref_name, '-RC'))
     runs-on: ubuntu-latest
     environment: release-candidate
     timeout-minutes: 90
