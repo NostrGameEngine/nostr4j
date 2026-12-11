@@ -1,0 +1,41 @@
+// This convention is applied by the build, not injected by CI.
+ext.ngeReleaseCandidate = providers.gradleProperty('releaseCandidate').map { it.toBoolean() }.getOrElse(false)
+ext.ngeStagingUrl = uri('https://maven.ngengine.org/staging/')
+
+ext.ngeDependencyRepositories = { repositories, boolean useDevelopmentRepositories ->
+    boolean development = useDevelopmentRepositories && !ngeReleaseCandidate
+    if (development) {
+        repositories.maven {
+            name = 'sonatypeSnapshots'
+            url = uri('https://central.sonatype.com/repository/maven-snapshots/')
+            mavenContent { snapshotsOnly() }
+        }
+        repositories.maven {
+            name = 'ngeSnapshots'
+            url = uri('https://maven.ngengine.org/snapshots/')
+            content { includeGroupByRegex('org\\.ngengine(\\..*)?') }
+            mavenContent { snapshotsOnly() }
+        }
+    }
+    if (development || ngeReleaseCandidate) {
+        repositories.maven {
+            name = 'ngeStaging'
+            url = ngeStagingUrl
+            content { includeGroupByRegex('org\\.ngengine(\\..*)?') }
+            mavenContent { releasesOnly() }
+        }
+    }
+    repositories.mavenCentral()
+}
+
+ext.ngeStagingPublication = { repositories ->
+    if (!ngeReleaseCandidate) {
+        throw new GradleException('Staging publication requires -PreleaseCandidate=true')
+    }
+    repositories.maven {
+        name = 'ngeStaging'
+        url = ngeStagingUrl
+        // Gradle reads these from ngeStagingUsername/ngeStagingPassword only for publish tasks.
+        credentials(org.gradle.api.credentials.PasswordCredentials)
+    }
+}

@@ -1,0 +1,47 @@
+name: Publish release candidate
+run-name: Candidate ${{ inputs.request }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request: {type: string, required: true}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-candidate
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'NostrGameEngine/nostr4j' && github.ref_type == 'tag' && endsWith(github.ref_name, '-RC')
+    runs-on: ubuntu-latest
+    environment: release-candidate
+    timeout-minutes: 90
+    steps:
+      - name: Validate the candidate tag
+        env:
+          NGE_RC_TAG: ${{ github.ref_name }}
+        run: |
+          [[ "$NGE_RC_TAG" =~ ^v?[0-9][0-9A-Za-z]*([.-][0-9A-Za-z]+)*-RC$ ]]
+          version=${NGE_RC_TAG%-RC}
+          printf 'NGE_RC_VERSION=%s\n' "${version#v}" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Verify the candidate build
+        run: ./gradlew --no-daemon -PreleaseCandidate=true -PreleaseVersion="$NGE_RC_VERSION" build
+      - name: Publish to NGE staging
+        env:
+          ORG_GRADLE_PROJECT_ngeStagingUsername: ${{ secrets.NGE_STAGING_USERNAME }}
+          ORG_GRADLE_PROJECT_ngeStagingPassword: ${{ secrets.NGE_STAGING_PASSWORD }}
+        run: |
+          : "${ORG_GRADLE_PROJECT_ngeStagingUsername:?Staging username is not configured}"
+          : "${ORG_GRADLE_PROJECT_ngeStagingPassword:?Staging password is not configured}"
+          ./gradlew --no-daemon -PreleaseCandidate=true -PreleaseVersion="$NGE_RC_VERSION" publishReleaseCandidate

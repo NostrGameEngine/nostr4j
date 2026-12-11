@@ -30,7 +30,9 @@ ext {
 
 }
 
-if(System.getenv("SONATYPE_USERNAME") || project.findProperty("sonatypeUsername")){
+apply from: 'gradle/nge-release-repositories.gradle'
+
+if (!ngeReleaseCandidate && (System.getenv("SONATYPE_USERNAME") || project.findProperty("sonatypeUsername"))) {
     nexusPublishing {
         repositories {
             sonatype {
@@ -46,6 +48,15 @@ if(System.getenv("SONATYPE_USERNAME") || project.findProperty("sonatypeUsername"
 
 
 
+if (ngeReleaseCandidate) {
+    tasks.register('publishReleaseCandidate') {
+        group = 'publishing'
+        for (def module : subprojects) {
+            dependsOn module.tasks.matching { it.name == 'publishAllPublicationsToNgeStagingRepository' }
+        }
+    }
+}
+
 allprojects {
 
     configurations.configureEach {
@@ -57,9 +68,13 @@ allprojects {
         }
     }
 
-    def projectVersion = System.getenv("VERSION")
+    def projectVersion = providers.gradleProperty('releaseVersion')
+            .orElse(providers.environmentVariable('VERSION')).orNull
     if (projectVersion == null || projectVersion.trim().isEmpty()) {
         projectVersion = rootProject.ext.baseVersion
+    }
+    if (rootProject.ngeReleaseCandidate && (projectVersion =~ /(?i)-(SNAPSHOT|RC)(?:$|[-.])/)) {
+        throw new GradleException('Set -PreleaseVersion to the final artifact version for an RC build')
     }
     def projectGroup = System.getenv("GROUP") ?: rootProject.ext.baseGroup 
     
@@ -71,14 +86,10 @@ allprojects {
 
 
     repositories {
-        if (projectVersion.endsWith('-SNAPSHOT')) {
+        boolean development = !rootProject.ngeReleaseCandidate && projectVersion.endsWith('-SNAPSHOT')
+        rootProject.ngeDependencyRepositories(delegate, development)
+        if (development) {
             mavenLocal()
-        }
-        mavenCentral()
-        if (projectVersion.endsWith('-SNAPSHOT')) {
-            maven {
-                url = uri("https://central.sonatype.com/repository/maven-snapshots")
-            }
         }
     }
 }
@@ -183,6 +194,9 @@ def applyConf(proj){
                 }
             }
             repositories {
+                if (rootProject.ngeReleaseCandidate) {
+                    rootProject.ngeStagingPublication(delegate)
+                } else {
                 mavenLocal()
                 maven {
                     name = "distFolder"
@@ -199,6 +213,7 @@ def applyConf(proj){
                             password = System.getenv("GITHUB_TOKEN")   ?: ""
                         }
                     }
+                }
                 }
             }
 
