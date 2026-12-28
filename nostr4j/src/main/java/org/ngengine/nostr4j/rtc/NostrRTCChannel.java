@@ -32,6 +32,7 @@
 package org.ngengine.nostr4j.rtc;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -50,6 +51,7 @@ import org.ngengine.nostr4j.rtc.routing.InternalRoutedTransport;
 import org.ngengine.nostr4j.rtc.signal.NostrRTCPeer;
 import org.ngengine.nostr4j.rtc.turn.NostrTURNDataEvent;
 import org.ngengine.platform.AsyncTask;
+import org.ngengine.platform.NGEAllocator;
 import org.ngengine.platform.NGEPlatform;
 import org.ngengine.platform.transport.RTCDataChannel;
 
@@ -332,9 +334,11 @@ public final class NostrRTCChannel {
             throw new IllegalArgumentException("Packet exceeds fragment reassembly limits");
         }
         ByteBuffer[] frames = new ByteBuffer[fragmentCount];
+        NGEAllocator allocator = NGEPlatform.get().getNativeAllocator();
         for (int fragmentId = 0; fragmentId < fragmentCount; fragmentId++) {
             int fragmentSize = Math.min(chunkSize, payload.remaining());
-            ByteBuffer framed = ByteBuffer.allocate(INNER_FRAME_HEADER_SIZE + fragmentSize);
+            // Write directly to transport storage, preserving network byte order.
+            ByteBuffer framed = allocator.malloc(INNER_FRAME_HEADER_SIZE + fragmentSize).order(ByteOrder.BIG_ENDIAN);
             framed.putLong(packet.packetId());
             framed.putShort((short) fragmentId);
             framed.putShort((short) fragmentCount);

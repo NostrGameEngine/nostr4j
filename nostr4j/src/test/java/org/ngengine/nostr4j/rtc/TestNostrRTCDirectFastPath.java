@@ -57,9 +57,22 @@ public class TestNostrRTCDirectFastPath {
             NostrRTCChannel channel = socket.createChannel("game");
             channel.setChannel(direct);
 
-            assertTrue(NGEUtils.awaitNoThrow(channel.write(ByteBuffer.wrap(new byte[] { 1, 2, 3 }))));
+            ByteBuffer source = ByteBuffer.wrap(new byte[] { 0, 1, 2, 3, 4 }, 1, 3);
+            NostrRTCChannel.PreparedPacket packet = channel.prepareOutgoingPacket(source);
+            assertTrue(NGEUtils.awaitNoThrow(channel.write(packet)));
 
             assertEquals(1, direct.writes.get());
+            assertEquals(1, source.position());
+            assertEquals(4, source.limit());
+            ByteBuffer frame = direct.frame;
+            assertTrue(frame.isDirect());
+            assertEquals(15, frame.remaining());
+            assertEquals(packet.packetId(), frame.getLong());
+            assertEquals(0, frame.getShort());
+            assertEquals(1, frame.getShort());
+            assertEquals(1, frame.get());
+            assertEquals(2, frame.get());
+            assertEquals(3, frame.get());
             assertEquals(0, routed.readyChecks.get());
             assertEquals(0, routed.routeSelections.get());
             assertEquals(0, routed.maximumSizeChecks.get());
@@ -112,6 +125,7 @@ public class TestNostrRTCDirectFastPath {
     private static final class CapturingRTCDataChannel extends RTCDataChannel {
 
         private final AtomicInteger writes = new AtomicInteger();
+        private volatile ByteBuffer frame;
 
         private CapturingRTCDataChannel() {
             super("game", "fast-protocol", true, true, 0, (Duration) null);
@@ -124,6 +138,7 @@ public class TestNostrRTCDirectFastPath {
 
         @Override
         public AsyncTask<Void> write(ByteBuffer data) {
+            frame = data.duplicate();
             writes.incrementAndGet();
             return AsyncTask.completed(null);
         }
