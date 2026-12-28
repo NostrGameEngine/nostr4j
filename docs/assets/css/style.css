@@ -314,7 +314,7 @@ canvas.game-canvas { max-width: 100%; image-rendering: pixelated; border: 1px so
 .home-intro h1 { font: 650 clamp(2.8rem, 7vw, 4.5rem)/1.1 var(--sans); letter-spacing: -.04em; }
 .intro-lede { font-size: clamp(1.3rem, 3vw, 1.7rem); color: var(--fg); margin: .8rem 0 0; }
 .platform-logos { display: flex; flex-wrap: wrap; justify-content: center; gap: .9rem .45rem; margin: 1.5rem 0 .2rem; padding: 0; list-style: none; }
-.platform-logos li { display: flex; flex: 0 0 3.65rem; flex-direction: column; align-items: center; gap: .25rem; color: var(--muted); font-size: .72rem; line-height: 1.2; text-align: center; }
+.platform-logos li { display: flex; flex: 0 0 3.65rem; flex-direction: column; align-items: center; gap: .25rem; margin: 0; color: var(--muted); font-size: .72rem; line-height: 1.2; text-align: center; }
 .platform-logos img { display: block; width: 26px; height: 26px; object-fit: contain; filter: brightness(0) invert(1); }
 .home-demo { position: relative; min-width: 0; min-height: 0; scroll-margin-top: 90px; }
 .home-intro #quickstart-run { display: block; width: 100%; margin-top: 1.5rem; }
