@@ -398,10 +398,16 @@ public final class NostrTURNChannel {
     }
 
     private void close(String reason, BooleanSupplier logicalEndpointActive) {
-        if (closed) {
-            return;
+        // A shared transport can keep its handshake pending after this channel leaves.
+        // End the attempt here, under the same lock as beginResurrection().
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            resurrecting = false;
+            closed = true;
+            clearResurrectionBackoff();
         }
-        clearResurrectionBackoff();
         if (shouldSendDisconnectOnLocalClose()) {
             NostrTURNDisconnectEvent disconnectEvent = NostrTURNDisconnectEvent.createDisconnect(
                 localPeer,
@@ -414,7 +420,6 @@ public final class NostrTURNChannel {
             );
             sendControlEvent(disconnectEvent);
         }
-        closed = true;
         cancelConnectAckTimeout();
         // Full endpoint close may win after the owner detached us, including during control submission.
         failPendingWrites(
@@ -443,11 +448,14 @@ public final class NostrTURNChannel {
     }
 
     private void closeFromPeer(String reason, boolean error) {
-        if (closed) {
-            return;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            resurrecting = false;
+            closed = true;
+            clearResurrectionBackoff();
         }
-        clearResurrectionBackoff();
-        closed = true;
         cancelConnectAckTimeout();
         // Detach the old physical registration before resolving any in-flight application write.
         // Its logical owner may retain the immutable queued packet for a replacement transport.

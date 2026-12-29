@@ -228,6 +228,40 @@ public class TestNostrTURNPoolFailures {
     }
 
     @Test
+    public void sharedConnectSurvivesFirstChannelCloseUntilLastWaiterLeaves() throws Exception {
+        HangingConnectPlatform hanging = new HangingConnectPlatform();
+        installPlatform(hanging);
+        NostrTURNPool pool = new NostrTURNPool(24);
+        try {
+            NostrKeyPair room = room();
+            NostrRTCLocalPeer local = localPeer("shared-local", room);
+            NostrRTCPeer remote = remotePeer("shared-remote", room);
+            NostrTURNChannel first = pool.connect(local, remote, TURN_URL, room, "first", true, null);
+            NostrTURNChannel second = pool.connect(local, remote, TURN_URL, room, "second", true, null);
+            Field transportField = NostrTURNChannel.class.getDeclaredField("transport");
+            transportField.setAccessible(true);
+            NostrTURNPool.TURNTransport socket = (NostrTURNPool.TURNTransport) transportField.get(first);
+            assertEquals(1, hanging.getTransportCount());
+            assertTrue(first.isUsingTransport(socket));
+            assertTrue("Second channel must own the pending connection", second.isUsingTransport(socket));
+
+            first.close("first peer left");
+            assertFalse(first.isResurrecting());
+            assertFalse(first.beginResurrection(System.currentTimeMillis()));
+            assertFalse(first.isUsingTransport(socket));
+            assertTrue(socket.isUsed());
+            assertTrue(second.isResurrecting());
+            assertEquals(0, hanging.getCloseCount());
+            second.close("last peer left");
+            assertFalse(second.isResurrecting());
+            waitUntil(() -> hanging.getCloseCount() > 0, 2000, "Unused pending connection must be closed");
+            assertEquals(1, hanging.getTransportCount());
+        } finally {
+            pool.close();
+        }
+    }
+
+    @Test
     public void testPoolCloseCancelsPendingWebsocketConnect() throws Exception {
         HangingConnectPlatform hanging = new HangingConnectPlatform();
         installPlatform(hanging);

@@ -5,7 +5,9 @@
 package org.ngengine.nostr4j.rtc;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -143,11 +145,12 @@ public final class NostrTURNPool implements AutoCloseable {
             channel.close("closed by pool");
         }
         channels.clear();
-        for (TURNTransport connecting : connectingTransports.values()) {
+        // Closing a transport can synchronously remove it from both maps.
+        for (TURNTransport connecting : new ArrayList<>(connectingTransports.values())) {
             connecting.close("TURN pool is closing");
         }
         connectingTransports.clear();
-        for (AsyncTask<TURNTransport> transport : transports.values()) {
+        for (AsyncTask<TURNTransport> transport : new ArrayList<>(transports.values())) {
             if (!transport.isDone()) {
                 transport.cancel();
             }
@@ -189,6 +192,17 @@ public final class NostrTURNPool implements AutoCloseable {
                 shouldCreate = existing == null || !existing.isConnected();
             }
             if (!shouldCreate) {
+                // A second channel also owns the handshake. Otherwise retiring the first channel
+                // lets idle cleanup close the socket before the shared promise can resolve.
+                TURNTransport pending = connectingTransports.get(current);
+                if (pending != null) {
+                    synchronized (channel) {
+                        if (!channel.isClosed() && turnServerUrl.equals(channel.getServerUrl())
+                                && transports.get(turnServerUrl) == current) {
+                            channel.setTransport(pending);
+                        }
+                    }
+                }
                 wsP = current;
                 break;
             }
@@ -489,13 +503,16 @@ public final class NostrTURNPool implements AutoCloseable {
                 }
                 try {
                     long nowMs = System.currentTimeMillis();
-                    for (Entry<String, Long> retry : failedTransportRetryAtMs.entrySet()) {
+                    // Older Wasm runtimes have fail-fast iterators and expose live map entries.
+                    // Copy the mappings so a callback cannot change the expected value of a removal.
+                    for (Entry<String, Long> retry : new HashMap<>(failedTransportRetryAtMs).entrySet()) {
                         if (nowMs >= retry.getValue().longValue()) {
                             failedTransportRetryAtMs.remove(retry.getKey(), retry.getValue());
                         }
                     }
                     // cleanup idle connections
-                    for (Entry<String, AsyncTask<TURNTransport>> entry : transports.entrySet()) {
+                    for (Entry<String, AsyncTask<TURNTransport>> entry
+                            : new HashMap<>(transports).entrySet()) {
                         String url = entry.getKey();
                         AsyncTask<TURNTransport> transportTask = entry.getValue();
                         if (!transportTask.isDone()) {
