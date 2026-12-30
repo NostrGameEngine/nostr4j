@@ -133,7 +133,9 @@ final class PhysicalConnectionManager {
 
         LinkState(boolean ready, boolean routed, String transport, boolean fallbackAvailable, boolean replacementReady) {
             this.replacementReady = replacementReady;
-            this.ready = ready;
+            // A receipt on the active TURN generation proves bidirectional delivery even
+            // when the separate route signal was lost. A routed path alone proves nothing.
+            this.ready = ready || ("TURN".equals(transport) && replacementReady);
             this.routed = routed;
             this.transport = transport;
             this.fallbackAvailable = fallbackAvailable;

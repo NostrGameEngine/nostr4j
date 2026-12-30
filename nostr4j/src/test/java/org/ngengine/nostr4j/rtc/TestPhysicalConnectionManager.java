@@ -478,6 +478,30 @@ public class TestPhysicalConnectionManager {
     }
 
     @Test
+    public void confirmedTurnDeliverySurvivesAMissingRouteSignal() {
+        Fixture f = new Fixture(2, 2);
+        List<Attempt> attempts = f.manager.fill();
+        Attempt confirmed = attempts.get(0);
+        Attempt unconfirmed = attempts.get(1);
+        assertFalse(confirmed.peerRouteReceived);
+        f.links.put(confirmed.peer, new LinkState(false, false, "TURN", true, true));
+        f.links.put(unconfirmed.peer, new LinkState(false, true, "TURN", true, false));
+        f.update();
+        assertTrue(f.manager.commit(confirmed));
+        assertFalse(f.manager.commit(unconfirmed));
+        f.advance(180_000L);
+        assertTrue(f.manager.committed(confirmed.peer));
+        assertEquals(List.of(unconfirmed), f.manager.takeClosures());
+
+        // A new TURN generation must prove delivery again if signaling is still missing.
+        f.links.put(confirmed.peer, new LinkState(false, true, "TURN", true, false));
+        f.update();
+        f.advance(180_000L);
+        assertFalse(f.manager.committed(confirmed.peer));
+        assertEquals(List.of(confirmed), f.manager.takeClosures());
+    }
+
+    @Test
     public void turnSurvivesBriefRtcDegradationWithoutRepeatedTeardown() {
         Fixture f = new Fixture(2, 3);
         Attempt a = f.fillEstablished().get(0);
