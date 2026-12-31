@@ -55,7 +55,7 @@ jobs:
     - name: Publish Snapshot
       if: >-
         github.ref == 'refs/heads/master' && github.event_name != 'pull_request' &&
-        github.event_name != 'release' && vars.NGE_PUBLISH_SNAPSHOTS == 'true'
+        github.event_name != 'release'
       env:
         ORG_GRADLE_PROJECT_ngeRegistryToken: ${{ secrets.NGE_MAVEN_PUBLISH_TOKEN }}
         SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
